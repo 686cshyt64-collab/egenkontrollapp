@@ -32,6 +32,7 @@ export interface Project {
   not_text: string;
   kontrollpunkter: ControlPoint[];
   avvikelser: Deviation[];
+  signatur?: string;
 }
 
 function makeId(): string {

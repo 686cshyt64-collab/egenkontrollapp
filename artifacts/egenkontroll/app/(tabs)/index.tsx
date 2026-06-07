@@ -25,6 +25,21 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useProjects } from "@/context/ProjectsContext";
 import { useColors } from "@/hooks/useColors";
 
+function formatRelative(iso: string): string {
+  const now = new Date();
+  const date = new Date(iso);
+  const diffMs = now.getTime() - date.getTime();
+  const diffMins = Math.floor(diffMs / 60000);
+  const diffDays = Math.floor(diffMs / 86400000);
+  if (diffMins < 2) return "Precis nu";
+  if (diffMins < 60) return `${diffMins} min sedan`;
+  if (diffDays === 0) return "Idag";
+  if (diffDays === 1) return "Igår";
+  if (diffDays < 7) return `${diffDays} dagar sedan`;
+  if (diffDays < 30) return `${Math.floor(diffDays / 7)} veckor sedan`;
+  return date.toLocaleDateString("sv-SE", { day: "numeric", month: "short" });
+}
+
 function ProjectCard({
   project,
   index,
@@ -88,15 +103,41 @@ function ProjectCard({
             ]}
           >
             <View style={styles.cardHeader}>
-              <View
-                style={[
-                  styles.typeBadge,
-                  { backgroundColor: labelColor + "18" },
-                ]}
-              >
-                <Text style={[styles.typeLabel, { color: labelColor }]}>
-                  {project.blankettyp === "VS3" ? "VVS Montage" : "Ventilation"}
-                </Text>
+              <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <View
+                  style={[
+                    styles.typeBadge,
+                    { backgroundColor: labelColor + "18" },
+                  ]}
+                >
+                  <Text style={[styles.typeLabel, { color: labelColor }]}>
+                    {project.blankettyp === "VS3" ? "VVS Montage" : "Ventilation"}
+                  </Text>
+                </View>
+                {pct === 100 && rejected === 0 && (
+                  <View
+                    style={[
+                      styles.typeBadge,
+                      { backgroundColor: colors.success + "18" },
+                    ]}
+                  >
+                    <Text style={[styles.typeLabel, { color: colors.success }]}>
+                      ✓ Slutförd
+                    </Text>
+                  </View>
+                )}
+                {pct === 100 && rejected > 0 && (
+                  <View
+                    style={[
+                      styles.typeBadge,
+                      { backgroundColor: colors.destructive + "15" },
+                    ]}
+                  >
+                    <Text style={[styles.typeLabel, { color: colors.destructive }]}>
+                      Avvikelser
+                    </Text>
+                  </View>
+                )}
               </View>
               <Text style={[styles.dateText, { color: colors.mutedForeground }]}>
                 {project.datum}
@@ -166,15 +207,18 @@ function ProjectCard({
                 </View>
               )}
               <View style={styles.stat}>
-                <Feather
-                  name="list"
-                  size={13}
-                  color={colors.mutedForeground}
-                />
+                <Feather name="list" size={13} color={colors.mutedForeground} />
                 <Text style={[styles.statText, { color: colors.mutedForeground }]}>
                   {total} punkter
                 </Text>
               </View>
+            </View>
+
+            <View style={[styles.stat, { marginTop: 2 }]}>
+              <Feather name="clock" size={11} color={colors.mutedForeground} style={{ opacity: 0.6 }} />
+              <Text style={[styles.statText, { color: colors.mutedForeground, opacity: 0.6, fontSize: 11 }]}>
+                {formatRelative(project.updatedAt)}
+              </Text>
             </View>
           </View>
         </TouchableOpacity>

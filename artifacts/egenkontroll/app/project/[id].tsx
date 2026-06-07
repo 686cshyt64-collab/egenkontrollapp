@@ -1,11 +1,13 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import React, { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -292,6 +294,36 @@ function InfoPanel({ projectId }: { projectId: string }) {
   const project = getProject(projectId);
   if (!project) return null;
 
+  async function handlePickSignature() {
+    if (Platform.OS === "web") {
+      Alert.alert(
+        "Inte tillgängligt",
+        "Signaturuppladdning är tillgänglig i Expo Go-appen på iOS eller Android."
+      );
+      return;
+    }
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      Alert.alert(
+        "Behörighet saknas",
+        "Tillåt åtkomst till fotobiblioteket i telefonens inställningar."
+      );
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      base64: true,
+      quality: 0.6,
+      allowsEditing: true,
+      aspect: [4, 1],
+    });
+    if (!result.canceled && result.assets[0]?.base64) {
+      const dataUri = `data:image/jpeg;base64,${result.assets[0].base64}`;
+      updateProject(projectId, { signatur: dataUri });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+  }
+
   function Field({
     label,
     value,
@@ -415,6 +447,77 @@ function InfoPanel({ projectId }: { projectId: string }) {
             multiline
             style={[styles.infoInput, { color: colors.foreground, minHeight: 80 }]}
           />
+        </View>
+      </Section>
+
+      <Section title="Signatur">
+        <View style={styles.infoField}>
+          {project.signatur ? (
+            <View style={{ gap: 10 }}>
+              <Image
+                source={{ uri: project.signatur }}
+                style={{
+                  width: "100%",
+                  height: 80,
+                  borderRadius: 6,
+                  backgroundColor: colors.muted,
+                }}
+                resizeMode="contain"
+              />
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                <TouchableOpacity
+                  onPress={handlePickSignature}
+                  style={[
+                    styles.sigBtn,
+                    { backgroundColor: colors.muted, flex: 1 },
+                  ]}
+                >
+                  <Feather name="upload" size={14} color={colors.foreground} />
+                  <Text style={[styles.sigBtnText, { color: colors.foreground }]}>
+                    Byt signatur
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                    updateProject(projectId, { signatur: undefined });
+                  }}
+                  style={[
+                    styles.sigBtn,
+                    { backgroundColor: colors.destructive + "15" },
+                  ]}
+                >
+                  <Feather name="trash-2" size={14} color={colors.destructive} />
+                  <Text
+                    style={[styles.sigBtnText, { color: colors.destructive }]}
+                  >
+                    Ta bort
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity
+              onPress={handlePickSignature}
+              style={[
+                styles.sigUpload,
+                { borderColor: colors.border },
+              ]}
+              activeOpacity={0.7}
+            >
+              <Feather name="upload" size={22} color={colors.mutedForeground} />
+              <Text
+                style={[styles.sigUploadTitle, { color: colors.mutedForeground }]}
+              >
+                Ladda upp signatur
+              </Text>
+              <Text
+                style={[styles.sigUploadSub, { color: colors.mutedForeground }]}
+              >
+                Välj en bild från fotobiblioteket
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </Section>
     </ScrollView>
@@ -633,8 +736,19 @@ export default function ProjectScreen() {
 </table>
 
 <div class="footer">
-  <div>Datum: ${project.datum}</div>
-  <div>${project.foretagsnamn}</div>
+  <div>
+    <div style="font-size:10px;color:#888;margin-bottom:6px">Underskrift / Ansvarig montör</div>
+    ${project.signatur
+      ? `<img src="${project.signatur}" style="height:50px;max-width:200px;object-fit:contain;display:block;margin-bottom:4px">`
+      : `<div style="width:200px;border-bottom:1px solid #333;margin-top:24px;margin-bottom:4px"></div>`
+    }
+    <div style="font-size:11px;color:#333">${project.ansvarig || "—"}</div>
+  </div>
+  <div style="text-align:right">
+    <div style="font-size:10px;color:#888;margin-bottom:4px">Datum</div>
+    <div style="font-size:12px;color:#222">${project.datum}</div>
+    <div style="font-size:11px;color:#555;margin-top:4px">${project.foretagsnamn}</div>
+  </div>
 </div>
 </body>
 </html>`;
@@ -998,6 +1112,36 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
 
+  sigUpload: {
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    borderRadius: 10,
+    paddingVertical: 20,
+    alignItems: "center",
+    gap: 6,
+  },
+  sigUploadTitle: {
+    fontSize: 14,
+    fontFamily: "Inter_500Medium",
+  },
+  sigUploadSub: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    opacity: 0.7,
+  },
+  sigBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+  },
+  sigBtnText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+  },
   infoScroll: { padding: 16, gap: 4 },
   infoSection: { gap: 6, marginBottom: 16 },
   infoSectionTitle: {
