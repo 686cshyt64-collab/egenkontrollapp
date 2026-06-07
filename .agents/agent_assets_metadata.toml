@@ -1,0 +1,8 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "1kxk9bPhDIW2O-Y36bbjn"
+uri = "file://artifacts/egenkontroll/assets/images/icon.png"
+type = "image"
+title = "generated_image"

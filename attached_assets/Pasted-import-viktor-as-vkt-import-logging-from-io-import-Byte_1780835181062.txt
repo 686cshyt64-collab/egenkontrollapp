@@ -1,0 +1,449 @@
+import viktor as vkt
+import logging
+from io import BytesIO
+from datetime import date
+
+logger = logging.getLogger("viktor")
+
+# ── Default control points ────────────────────────────────────────────────────
+
+VS3_DEFAULT = [
+    {"kod": "VS3.1",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Radiatorer",             "krav": "Provtryckning, bifogat/överlämnat provtryckningsprotokoll"},
+    {"kod": "VS3.2",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Golvbrun",               "krav": "Golvbrunnar är typgodkända och monterade enligt lev.anvisning. Monterad min 200 mm från väl."},
+    {"kod": "VS3.3",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Rördragning",            "krav": "Kontroll av fastsättning av rör inne i väggar. Rördragningar enligt föreskrivna anvisningar (bl.a. förlaggas sil an expansions ljud eller trycksläg inte uppkommer)"},
+    {"kod": "VS3.4",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Rörgenomföring",         "krav": "Genomföringar i våtutrymmen korrekt tätade. Radontatning av rör i betongplatta. Diffusionssparr tatad vid genomföring i yttervägg. Inkommande vatten, holje mot slang tatat."},
+    {"kod": "VS3.5",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Infästningar",           "krav": "Fastsättning utförd i kortling för tvattstall, radiatorer och annat där s/l är nödvändigt."},
+    {"kod": "VS3.6",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Blandare – Utkastare",   "krav": "Funktionstestade"},
+    {"kod": "VS3.7",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Tappvatten",             "krav": "Provtryckning av tappvatten system, bifogat/överlämnat provtryckningsprotokoll. Injustering utförd av varmvattentemperatur vid tappstallet min. 50°, max 60°"},
+    {"kod": "VS3.8",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Injustering radiatorer", "krav": "Injustering utförd enligt föreskrivna värden"},
+    {"kod": "VS3.9",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Relationshandlingar",    "krav": "Relationshandlingar upprättade vid avvikelse från ritning."},
+    {"kod": "VS3.10", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Intyg",                  "krav": "Intyg \"Säkervatteninstallation\" bifogat/överlämnat"},
+    {"kod": "VS3.11", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Driftinstruktioner",     "krav": "Driftsinstruktioner, bifogad-överlämnat"},
+    {"kod": "VS3.12", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Isolering av VArör",     "krav": "Dimension för VArör enligt regler"},
+    {"kod": "VS3.13", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Isolering av VÄrör",     "krav": "Dimension för VÄrör enligt regler. RMW - RÖRSKÄLAR - THERMO-TEK PS PRO ALU"},
+]
+
+VENT_DEFAULT = [
+    {"kod": "V.1",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Sylltätning",          "krav": "Utrymmet under golvet skall bilda en separat rumsenhet enligt krav. (Tät låda)"},
+    {"kod": "V.2",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Golvreglarna",         "krav": "Montaget av golvreglarna har utförts – Montage golvregelsystem englit krav."},
+    {"kod": "V.3",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Ventilationsritning",  "krav": "Planera montaget enligt ventilationsritning."},
+    {"kod": "V.4",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Frånluft",             "krav": "Kontrollera att frånluften inte kommer för nära öppningsbara fönster eller vid uteplats där lukt/ljud kan vara störande enligt krav."},
+    {"kod": "V.5",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Fläkt och kanaler",    "krav": "Fläkt och kanaler skall värmeisoleras, mot kondens, i kalla utrymmen enligt krav."},
+    {"kod": "V.6",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Reglerutrustning",     "krav": "Reglerutrustning skall om möjligt installeras på barnsäker höjd. Injusteringsspjäll monteras minst 800 mm över färdigt golv för att injustering ska kunna göras enligt krav."},
+    {"kod": "V.7",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Rörsträcka",           "krav": "Rörsträckan mellan fläkt och ytterväggsgaller/takhuv skall vara inspektionsbar enligt krav."},
+    {"kod": "V.8",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Rörläge",              "krav": "Kontrollera att rören ligger med hålen parallellt med bottenplattan och att hålen har fritt utrymme från eventuell isolering enligt krav."},
+    {"kod": "V.9",  "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Rörsystem skarvar",    "krav": "Kontrollera att rörsystemet är riktigt sammansatt i alla skarvar och att täcklocket sitter i alla avslut enligt krav."},
+    {"kod": "V.10", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Fastsättning rör",     "krav": "Fäst rörsystemet mot bottenplattan med galvaniserat hålband eller liknande enligt krav."},
+    {"kod": "V.11", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Golvspånskiva",        "krav": "Efter montering av golvspånskivan så skall utrymmet mellan golvspån och vägg fogas väl, så att det blir helt tätt."},
+    {"kod": "V.12", "godkand": False, "ej_godkand": False, "rad_datum": "", "kontrollpunkt": "Kontrollkör fläkt",    "krav": "Kontrollkör fläkten med alla spjäll öppna och låt fläkten gå så till injustering görs."},
+]
+
+AVVIKELSE_DEFAULT = [
+    {"avv_kod": "", "atgard": "", "atgardat_datum": "", "avv_sign": ""},
+]
+
+
+# ── Parametrization ───────────────────────────────────────────────────────────
+
+class Parametrization(vkt.Parametrization):
+
+    # ── Sida 1: Företag & Projekt ──────────────────────────────────────────────
+    page_info = vkt.Page("🏢 Företag & Projekt", views=["preview_pdf"])
+
+    page_info.tab_foretag = vkt.Section("Företagsinställningar")
+    page_info.tab_foretag.logotyp      = vkt.FileField("Logotyp (PNG/JPG)", file_types=[".png", ".jpg", ".jpeg"],
+                                                        description="Visas i sidhuvud och sidfot på PDF:en")
+    page_info.tab_foretag.foretagsnamn = vkt.TextField("Företagsnamn", default="TOHUS AB")
+    page_info.tab_foretag.adress       = vkt.TextField("Adress / kontaktinfo", default="Stenhagsvägen 12, 752 60 Uppsala")
+    page_info.tab_foretag.signatur     = vkt.FileField("Signatur (PNG/JPG)", file_types=[".png", ".jpg", ".jpeg"],
+                                                        description="Visas automatiskt i 'Signera'-kolumnen för godkända rader")
+
+    page_info.tab_projekt = vkt.Section("Projektinformation")
+    page_info.tab_projekt.blankettyp  = vkt.OptionField("Blankettyp",
+                                                         options=["Egenkontroll VS3 – VVS Montage",
+                                                                  "Checklista – Montage Ventilation"],
+                                                         default="Egenkontroll VS3 – VVS Montage")
+    page_info.tab_projekt.fastighet   = vkt.TextField("Fastighetsbeteckning / Objekt",
+                                                       default="Dubbel hus - Sollentuna, Aspvägen 23b")
+    page_info.tab_projekt.kund        = vkt.TextField("Kund", default="")
+    page_info.tab_projekt.entreprenor = vkt.TextField("Entreprenör / Företag", default="TOHUS AB")
+    page_info.tab_projekt.ansvarig    = vkt.TextField("Ansvarig / Montör", default="Robert Skantelj")
+    page_info.tab_projekt.datum       = vkt.DateField("Datum", default=date.today())
+
+    # ── Sida 2: Kontrollpunkter ────────────────────────────────────────────────
+    page_kontroll = vkt.Page("✅ Kontrollpunkter", views=["preview_pdf"])
+    page_kontroll.info = vkt.Text(
+        "**Godkänd** → signaturen visas automatiskt i PDF:en.  \n"
+        "**Ej godkänd** → raden läggs automatiskt till i avvikelsetabellen."
+    )
+    page_kontroll.ladda_mall = vkt.SetParamsButton(
+        "🔄 Ladda kontrollpunkter från vald mall",
+        method="ladda_kontrollpunkter",
+        description="Ersätter tabellen nedan med standardpunkterna för vald blankettyp (VS3 VVS eller Ventilation).",
+    )
+    page_kontroll.kontrollpunkter = vkt.DynamicArray(
+        "Kontrollpunkter",
+        default=VS3_DEFAULT,
+        row_label="kontrollpunkt",
+    )
+    page_kontroll.kontrollpunkter.kod           = vkt.TextField("Kod", default="")
+    page_kontroll.kontrollpunkter.kontrollpunkt = vkt.TextField("Kontrollpunkt", default="")
+    page_kontroll.kontrollpunkter.krav          = vkt.TextAreaField("Krav / tolerans", default="")
+    page_kontroll.kontrollpunkter.godkand       = vkt.BooleanField("Godkänd ✓", default=False)
+    page_kontroll.kontrollpunkter.ej_godkand    = vkt.BooleanField("Ej godkänd ✗", default=False)
+    page_kontroll.kontrollpunkter.rad_datum     = vkt.TextField("Datum", default="")
+
+    # ── Sida 3: Avvikelser & Nedladdning ──────────────────────────────────────
+    page_avvikelse = vkt.Page("⚠️ Avvikelser", views=["preview_pdf"])
+    page_avvikelse.not_text = vkt.TextAreaField(
+        "Not",
+        default="Ej tillämpliga punkter markeras E/T i rutan sign.",
+    )
+    page_avvikelse.avvikelser = vkt.DynamicArray(
+        "Avvikelser (manuellt tillägg)",
+        default=AVVIKELSE_DEFAULT,
+        row_label="avv_kod",
+    )
+    page_avvikelse.avvikelser.avv_kod        = vkt.TextField("Kod", default="")
+    page_avvikelse.avvikelser.atgard         = vkt.TextAreaField("Avvikelse och åtgärd", default="")
+    page_avvikelse.avvikelser.atgardat_datum = vkt.TextField("Åtgärdat Datum", default="")
+    page_avvikelse.avvikelser.avv_sign       = vkt.TextField("Sign", default="")
+
+    # ── Download button ───────────────────────────────────────────────────────
+    page_avvikelse.download = vkt.DownloadButton("📥 Ladda ner PDF", method="download_pdf")
+
+
+# ── Controller ────────────────────────────────────────────────────────────────
+
+class Controller(vkt.Controller):
+    parametrization = Parametrization
+
+    def ladda_kontrollpunkter(self, params, **kwargs):
+        """Populate the control-points table with the correct template rows based on selected blankettyp."""
+        blankettyp = params.page_info.tab_projekt.blankettyp or ""
+        is_vs3 = "VS3" in blankettyp
+        template = VS3_DEFAULT if is_vs3 else VENT_DEFAULT
+        logger.info(f"🔄 Laddar mall: {'VS3' if is_vs3 else 'Ventilation'} ({len(template)} rader)")
+        return vkt.SetParamsResult({"page_kontroll": {"kontrollpunkter": template}})
+
+    def _build_pdf(self, params) -> bytes:
+        """Shared PDF-building logic used by both the preview view and the download button."""
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib import colors
+        from reportlab.lib.units import mm
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.platypus import (
+            SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image as RLImage, HRFlowable
+        )
+        from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT
+        from PIL import Image as PILImage
+
+        logger.info("🖨️  Bygger PDF med ReportLab...")
+
+        blankettyp   = params.page_info.tab_projekt.blankettyp or "Egenkontroll VS3 – VVS Montage"
+        foretagsnamn = params.page_info.tab_foretag.foretagsnamn or ""
+        fastighet    = params.page_info.tab_projekt.fastighet or ""
+        kund         = params.page_info.tab_projekt.kund or ""
+        entreprenor  = params.page_info.tab_projekt.entreprenor or ""
+        ansvarig     = params.page_info.tab_projekt.ansvarig or ""
+        datum_obj    = params.page_info.tab_projekt.datum
+        datum_str    = datum_obj.strftime("%Y-%m-%d") if datum_obj else ""
+        not_text     = params.page_avvikelse.not_text or ""
+        is_vs3       = "VS3" in blankettyp
+
+        ORANGE = colors.HexColor("#e05a00")
+        LIGHT_ORANGE = colors.HexColor("#fff3eb")
+        DARK_GRAY = colors.HexColor("#444444")
+        LIGHT_GRAY = colors.HexColor("#f5f5f5")
+        GREEN = colors.HexColor("#2a7a2a")
+        RED = colors.HexColor("#c0392b")
+        WHITE = colors.white
+
+        buf = BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=A4,
+            leftMargin=15 * mm,
+            rightMargin=15 * mm,
+            topMargin=15 * mm,
+            bottomMargin=25 * mm,
+        )
+
+        styles = getSampleStyleSheet()
+        style_normal = ParagraphStyle("normal", fontName="Helvetica", fontSize=9, leading=12)
+        style_bold   = ParagraphStyle("bold",   fontName="Helvetica-Bold", fontSize=9, leading=12)
+        style_small  = ParagraphStyle("small",  fontName="Helvetica", fontSize=8, leading=10, textColor=colors.HexColor("#555555"))
+        style_title  = ParagraphStyle("title",  fontName="Helvetica-Bold", fontSize=16, textColor=ORANGE, leading=20)
+        style_sub    = ParagraphStyle("sub",    fontName="Helvetica", fontSize=9, textColor=DARK_GRAY)
+        style_section= ParagraphStyle("section",fontName="Helvetica-Bold", fontSize=12, textColor=DARK_GRAY, leading=16)
+        style_note   = ParagraphStyle("note",   fontName="Helvetica-Oblique", fontSize=8, textColor=colors.HexColor("#666666"))
+        style_center = ParagraphStyle("center", fontName="Helvetica", fontSize=9, alignment=TA_CENTER)
+
+        story = []
+
+        # ── Helper: load image flowable ────────────────────────────────────────
+        def _rl_image(file_resource, max_w_mm, max_h_mm):
+            if file_resource is None:
+                return None
+            try:
+                with file_resource.file.open_binary() as f:
+                    raw = f.read()
+                img_buf = BytesIO(raw)
+                pil = PILImage.open(img_buf)
+                w_px, h_px = pil.size
+                ratio = w_px / h_px
+                max_w = max_w_mm * mm
+                max_h = max_h_mm * mm
+                if w_px / max_w > h_px / max_h:
+                    w, h = max_w, max_w / ratio
+                else:
+                    h, w = max_h, max_h * ratio
+                img_buf.seek(0)
+                return RLImage(img_buf, width=w, height=h)
+            except Exception as e:
+                logger.warning(f"⚠️ Kunde inte ladda bild: {e}")
+                return None
+
+        logo_img = _rl_image(params.page_info.tab_foretag.logotyp, 35, 18)
+        sign_img = _rl_image(params.page_info.tab_foretag.signatur, 28, 12)
+
+        # ── HEADER ────────────────────────────────────────────────────────────
+        logo_cell = logo_img if logo_img else Paragraph(foretagsnamn, style_bold)
+        header_data = [[
+            [Paragraph(blankettyp, style_title), Paragraph(foretagsnamn, style_sub)],
+            logo_cell,
+        ]]
+        header_table = Table(header_data, colWidths=[120 * mm, 45 * mm])
+        header_table.setStyle(TableStyle([
+            ("VALIGN",      (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN",       (1, 0), (1, 0),   "RIGHT"),
+            ("LINEBELOW",   (0, 0), (-1, 0),  1.5, ORANGE),
+            ("BOTTOMPADDING", (0, 0), (-1, 0), 6),
+        ]))
+        story.append(header_table)
+        story.append(Spacer(1, 6 * mm))
+
+        # ── PROJECT INFO ──────────────────────────────────────────────────────
+        proj_data = [
+            [Paragraph("<b>Fastighetsbeteckning / Objekt</b>", style_small),
+             Paragraph("<b>Kund</b>", style_small)],
+            [Paragraph(fastighet, style_normal),
+             Paragraph(kund, style_normal)],
+            [Paragraph("<b>Entreprenör / Företag</b>", style_small),
+             Paragraph("<b>Ansvarig / Montör</b>", style_small)],
+            [Paragraph(entreprenor, style_normal),
+             Paragraph(ansvarig, style_normal)],
+        ]
+        proj_table = Table(proj_data, colWidths=[82 * mm, 82 * mm])
+        proj_table.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, -1), LIGHT_GRAY),
+            ("BOX",           (0, 0), (-1, -1), 0.5, colors.HexColor("#dddddd")),
+            ("LINEBELOW",     (0, 1), (-1, 1),  0.5, colors.HexColor("#cccccc")),
+            ("TOPPADDING",    (0, 0), (-1, -1), 3),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 3),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 6),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 6),
+        ]))
+        story.append(proj_table)
+        story.append(Spacer(1, 5 * mm))
+
+        # ── SECTION TITLE ─────────────────────────────────────────────────────
+        section_title = "Egenkontroll VS3 – VVS Montage" if is_vs3 else "Montage ventilationssystem"
+        story.append(Paragraph(section_title, style_section))
+        story.append(Spacer(1, 2 * mm))
+
+        # ── CONTROL TABLE ─────────────────────────────────────────────────────
+        rows = params.page_kontroll.kontrollpunkter or []
+        logger.info(f"📋 Kontrollpunkter: {len(rows)}")
+
+        auto_avvikelser = []
+
+        if is_vs3:
+            col_widths = [14 * mm, 30 * mm, 60 * mm, 16 * mm, 14 * mm, 14 * mm, 17 * mm]
+            ctrl_header = [
+                Paragraph("<b>Kod</b>",           style_center),
+                Paragraph("<b>Kontrollen avser</b>", ParagraphStyle("ch", fontName="Helvetica-Bold", fontSize=9)),
+                Paragraph("<b>Krav / tolerans</b>",  ParagraphStyle("ch", fontName="Helvetica-Bold", fontSize=9)),
+                Paragraph("<b>Datum</b>",          style_center),
+                Paragraph("<b>Godkänd</b>",        style_center),
+                Paragraph("<b>Ej godkänd</b>",     style_center),
+                Paragraph("<b>Signera</b>",         style_center),
+            ]
+        else:
+            col_widths = [14 * mm, 72 * mm, 14 * mm, 14 * mm, 18 * mm, 23 * mm]
+            ctrl_header = [
+                Paragraph("<b>#</b>",              style_center),
+                Paragraph("<b>Kontrollpunkt</b>",  ParagraphStyle("ch", fontName="Helvetica-Bold", fontSize=9)),
+                Paragraph("<b>Godkänd</b>",        style_center),
+                Paragraph("<b>Ej godkänd</b>",     style_center),
+                Paragraph("<b>Datum</b>",           style_center),
+                Paragraph("<b>Signera</b>",         style_center),
+            ]
+
+        ctrl_data = [ctrl_header]
+        ctrl_styles = [
+            ("BACKGROUND",    (0, 0), (-1, 0),  ORANGE),
+            ("TEXTCOLOR",     (0, 0), (-1, 0),  WHITE),
+            ("FONTNAME",      (0, 0), (-1, 0),  "Helvetica-Bold"),
+            ("FONTSIZE",      (0, 0), (-1, 0),  9),
+            ("TOPPADDING",    (0, 0), (-1, 0),  5),
+            ("BOTTOMPADDING", (0, 0), (-1, 0),  5),
+            ("ROWBACKGROUNDS",(0, 1), (-1, -1), [WHITE, LIGHT_GRAY]),
+            ("GRID",          (0, 0), (-1, -1), 0.3, colors.HexColor("#dddddd")),
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("ALIGN",         (0, 0), (-1, -1), "LEFT"),
+        ]
+
+        for i, row in enumerate(rows):
+            kod        = row.get("kod", "") or ""
+            kp         = row.get("kontrollpunkt", "") or ""
+            krav       = row.get("krav", "") or ""
+            godkand    = bool(row.get("godkand", False))
+            ej_godkand = bool(row.get("ej_godkand", False))
+            rad_datum  = row.get("rad_datum", "") or ""
+
+            chk_ok = "✓" if godkand    else ""
+            chk_ej = "✓" if ej_godkand else ""
+
+            if ej_godkand:
+                auto_avvikelser.append(kod)
+
+            # Signera cell: embed signature image if approved OR rejected
+            if (godkand or ej_godkand) and sign_img:
+                sig_cell = sign_img
+            elif godkand or ej_godkand:
+                sig_cell = Paragraph("Sign.", style_center)
+            else:
+                sig_cell = Paragraph("", style_center)
+
+            ri = i + 1  # row index in table (0 = header)
+
+            if ej_godkand:
+                ctrl_styles.append(("BACKGROUND", (0, ri), (-1, ri), colors.HexColor("#fff0f0")))
+            elif godkand:
+                ctrl_styles.append(("BACKGROUND", (0, ri), (-1, ri), colors.HexColor("#f0fff0")))
+
+            if is_vs3:
+                ctrl_data.append([
+                    Paragraph(f"<b>{kod}</b>", style_normal),
+                    Paragraph(kp,   style_normal),
+                    Paragraph(krav, style_small),
+                    Paragraph(rad_datum, style_center),
+                    Paragraph(f'<font color="#2a7a2a"><b>{chk_ok}</b></font>', style_center),
+                    Paragraph(f'<font color="#c0392b"><b>{chk_ej}</b></font>', style_center),
+                    sig_cell,
+                ])
+            else:
+                ctrl_data.append([
+                    Paragraph(f"<b>{kod}</b>", style_normal),
+                    [Paragraph(kp, style_normal), Paragraph(krav, style_small)],
+                    Paragraph(f'<font color="#2a7a2a"><b>{chk_ok}</b></font>', style_center),
+                    Paragraph(f'<font color="#c0392b"><b>{chk_ej}</b></font>', style_center),
+                    Paragraph(rad_datum, style_center),
+                    sig_cell,
+                ])
+
+        ctrl_table = Table(ctrl_data, colWidths=col_widths, repeatRows=1)
+        ctrl_table.setStyle(TableStyle(ctrl_styles))
+        story.append(ctrl_table)
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph(not_text, style_note))
+        story.append(Spacer(1, 4 * mm))
+
+        # ── AVVIKELSE TABLE ───────────────────────────────────────────────────
+        story.append(Paragraph("Avvikelse och åtgärd om ej OK enligt ovan", style_section))
+        story.append(Spacer(1, 2 * mm))
+
+        avv_header = [
+            Paragraph("<b>Kod</b>",                    style_center),
+            Paragraph("<b>Avvikelse och åtgärd</b>",   ParagraphStyle("ah", fontName="Helvetica-Bold", fontSize=9)),
+            Paragraph("<b>Åtgärdat Datum</b>",         style_center),
+            Paragraph("<b>Sign</b>",                   style_center),
+        ]
+        avv_data = [avv_header]
+
+        for kod in auto_avvikelser:
+            avv_data.append([
+                Paragraph(f'<font color="#c0392b"><b>{kod}</b></font>', style_normal),
+                Paragraph("<i>Fyll i åtgärd...</i>", style_small),
+                Paragraph("", style_center),
+                Paragraph("", style_center),
+            ])
+
+        manual_avv = params.page_avvikelse.avvikelser or []
+        for avv in manual_avv:
+            avv_kod  = avv.get("avv_kod", "") or ""
+            atgard   = avv.get("atgard", "") or ""
+            at_datum = avv.get("atgardat_datum", "") or ""
+            avv_sign = avv.get("avv_sign", "") or ""
+            if avv_kod or atgard:
+                avv_data.append([
+                    Paragraph(avv_kod,  style_normal),
+                    Paragraph(atgard,   style_normal),
+                    Paragraph(at_datum, style_center),
+                    Paragraph(avv_sign, style_center),
+                ])
+
+        # Pad to at least 3 rows
+        while len(avv_data) < 4:
+            avv_data.append([Paragraph("", style_normal)] * 4)
+
+        avv_table = Table(avv_data, colWidths=[14 * mm, 110 * mm, 24 * mm, 17 * mm], repeatRows=1)
+        avv_table.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, 0),  colors.HexColor("#555555")),
+            ("TEXTCOLOR",     (0, 0), (-1, 0),  WHITE),
+            ("FONTNAME",      (0, 0), (-1, 0),  "Helvetica-Bold"),
+            ("FONTSIZE",      (0, 0), (-1, 0),  9),
+            ("TOPPADDING",    (0, 0), (-1, -1), 4),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 5),
+            ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+            ("ROWBACKGROUNDS",(0, 1), (-1, -1), [WHITE, LIGHT_GRAY]),
+        ]))
+        story.append(avv_table)
+        story.append(Spacer(1, 8 * mm))
+
+        # ── FOOTER ────────────────────────────────────────────────────────────
+        footer_sign = sign_img if sign_img else Paragraph("", style_center)
+        footer_logo = logo_img if logo_img else Paragraph(foretagsnamn, style_bold)
+
+        footer_data = [[
+            [Paragraph(datum_str, style_normal),
+             HRFlowable(width=35 * mm, thickness=0.5, color=colors.HexColor("#aaaaaa")),
+             Paragraph("Datum", style_small)],
+            [footer_sign,
+             HRFlowable(width=45 * mm, thickness=0.5, color=colors.HexColor("#aaaaaa")),
+             Paragraph("Ansvarig montör", style_small)],
+            footer_logo,
+        ]]
+        footer_table = Table(footer_data, colWidths=[45 * mm, 55 * mm, 65 * mm])
+        footer_table.setStyle(TableStyle([
+            ("VALIGN",  (0, 0), (-1, -1), "BOTTOM"),
+            ("ALIGN",   (2, 0), (2, 0),   "RIGHT"),
+            ("LINEABOVE", (0, 0), (-1, 0), 1.5, ORANGE),
+            ("TOPPADDING", (0, 0), (-1, -1), 4),
+        ]))
+        story.append(footer_table)
+
+        # ── BUILD ─────────────────────────────────────────────────────────────
+        doc.build(story)
+        pdf_bytes = buf.getvalue()
+        logger.info(f"✅ PDF klar: {len(pdf_bytes)} bytes")
+        return pdf_bytes
+
+    @vkt.PDFView("📄 Förhandsvisning", duration_guess=3)
+    def preview_pdf(self, params, **kwargs):
+        """Live PDF preview shown on the right side of every page."""
+        pdf_bytes = self._build_pdf(params)
+        return vkt.PDFResult(file=vkt.File.from_data(pdf_bytes))
+
+    def download_pdf(self, params, **kwargs):
+        """Download the finished PDF."""
+        pdf_bytes = self._build_pdf(params)
+        datum_obj  = params.page_info.tab_projekt.datum
+        blankettyp = params.page_info.tab_projekt.blankettyp or "Egenkontroll"
+        safe_name  = blankettyp.replace(" ", "_").replace("–", "-")[:40]
+        datum_file = datum_obj.strftime("%Y%m%d") if datum_obj else "datum"
+        file_name  = f"{safe_name}_{datum_file}.pdf"
+        return vkt.DownloadResult(pdf_bytes, file_name=file_name)
