@@ -135,7 +135,21 @@ const server = http.createServer((req, res) => {
   serveStaticFile(pathname, res);
 });
 
-const port = parseInt(process.env.PORT || "3000", 10);
+const port = parseInt(process.env.PORT || "20641", 10);
+
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(`Port ${port} in use, retrying in 2s...`);
+    setTimeout(() => {
+      server.close();
+      server.listen(port, "0.0.0.0");
+    }, 2000);
+  } else {
+    console.error(`Server error: ${err.message}`);
+    process.exit(1);
+  }
+});
+
 server.listen(port, "0.0.0.0", () => {
-  console.log(`Serving static Expo build on port ${port}`);
+  console.log(`Serving Egenkontroll on port ${port} (BASE_PATH=${basePath || "/"})`);
 });
