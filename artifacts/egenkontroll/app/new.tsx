@@ -14,13 +14,16 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { getVENTTemplate, getVS3Template } from "@/constants/templates";
+import { getELTemplate, getVENTTemplate, getVS3Template } from "@/constants/templates";
 import { useProjects } from "@/context/ProjectsContext";
 import { useColors } from "@/hooks/useColors";
 
-const BLANKETT_OPTIONS = [
-  { value: "VS3" as const, label: "VVS Montage", sub: "Egenkontroll VS3" },
-  { value: "VENT" as const, label: "Ventilation", sub: "Checklista Montage" },
+type BlanketTyp = "VS3" | "VENT" | "EL";
+
+const BLANKETT_OPTIONS: { value: BlanketTyp; label: string; sub: string; icon: string }[] = [
+  { value: "VS3",  label: "VVS Montage",  sub: "Egenkontroll VS3 – VVS-installation",   icon: "droplet" },
+  { value: "VENT", label: "Ventilation",  sub: "Checklista – Montage ventilationssystem", icon: "wind" },
+  { value: "EL",   label: "Elinstallation", sub: "Egenkontroll – Elarbete (SS 436 40 00)", icon: "zap" },
 ];
 
 function Section({
@@ -97,7 +100,7 @@ export default function NewProjectScreen() {
   const navigation = useNavigation();
   const { createProject } = useProjects();
 
-  const [blankettyp, setBlankettyp] = useState<"VS3" | "VENT">("VS3");
+  const [blankettyp, setBlankettyp] = useState<BlanketTyp>("VS3");
   const [foretagsnamn, setForetagsnamn] = useState("TOHUS AB");
   const [adress, setAdress] = useState("Stenhagsvägen 12, 752 60 Uppsala");
   const [fastighet, setFastighet] = useState("");
@@ -126,6 +129,12 @@ export default function NewProjectScreen() {
       return;
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const kontrollpunkter =
+      blankettyp === "VS3"
+        ? getVS3Template()
+        : blankettyp === "EL"
+        ? getELTemplate()
+        : getVENTTemplate();
     const project = await createProject({
       blankettyp,
       foretagsnamn: foretagsnamn.trim(),
@@ -135,8 +144,7 @@ export default function NewProjectScreen() {
       entreprenor: entreprenor.trim(),
       ansvarig: ansvarig.trim(),
       datum,
-      kontrollpunkter:
-        blankettyp === "VS3" ? getVS3Template() : getVENTTemplate(),
+      kontrollpunkter,
     });
     router.replace(`/project/${project.id}`);
   };
@@ -152,7 +160,6 @@ export default function NewProjectScreen() {
       ]}
       keyboardShouldPersistTaps="handled"
     >
-      {/* Blankettyp */}
       <Section title="Blankettyp">
         {BLANKETT_OPTIONS.map((opt, i) => (
           <TouchableOpacity
@@ -163,12 +170,36 @@ export default function NewProjectScreen() {
             }}
             style={[
               styles.typeOption,
-              i === 0 && { borderBottomWidth: 1, borderBottomColor: colors.border },
+              i < BLANKETT_OPTIONS.length - 1 && {
+                borderBottomWidth: 1,
+                borderBottomColor: colors.border,
+              },
               blankettyp === opt.value && {
                 backgroundColor: colors.secondary,
               },
             ]}
           >
+            <View
+              style={[
+                styles.typeIcon,
+                {
+                  backgroundColor:
+                    blankettyp === opt.value
+                      ? colors.primary + "20"
+                      : colors.muted,
+                },
+              ]}
+            >
+              <Feather
+                name={opt.icon as any}
+                size={16}
+                color={
+                  blankettyp === opt.value
+                    ? colors.primary
+                    : colors.mutedForeground
+                }
+              />
+            </View>
             <View style={styles.typeOptionContent}>
               <Text
                 style={[
@@ -199,7 +230,6 @@ export default function NewProjectScreen() {
         ))}
       </Section>
 
-      {/* Projektinformation */}
       <Section title="Projektinformation">
         <Field
           label="Fastighet / Objekt"
@@ -222,7 +252,6 @@ export default function NewProjectScreen() {
         <Field label="Datum" value={datum} onChange={setDatum} isLast />
       </Section>
 
-      {/* Företagsinformation */}
       <Section title="Företag">
         <Field label="Företagsnamn" value={foretagsnamn} onChange={setForetagsnamn} />
         <Field
@@ -233,7 +262,6 @@ export default function NewProjectScreen() {
         />
       </Section>
 
-      {/* Create button */}
       <TouchableOpacity
         onPress={handleCreate}
         style={[
@@ -291,8 +319,16 @@ const styles = StyleSheet.create({
   typeOption: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 14,
+    gap: 12,
+  },
+  typeIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
   typeOptionContent: { flex: 1, gap: 1 },
   typeOptionLabel: {

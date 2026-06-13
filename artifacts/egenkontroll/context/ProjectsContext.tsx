@@ -8,14 +8,17 @@ import React, {
 } from "react";
 
 import {
+  Comment,
   ControlPoint,
   Deviation,
   Project,
   createNewProject,
+  makeComment,
   makeDeviation,
 } from "@/constants/templates";
 
 const STORAGE_KEY = "@egenkontroll_projects_v1";
+const API_BASE = `https://${process.env.EXPO_PUBLIC_DOMAIN}/api`;
 
 interface ProjectsContextValue {
   projects: Project[];
@@ -37,6 +40,10 @@ interface ProjectsContextValue {
     changes: Partial<Deviation>
   ) => Promise<void>;
   deleteDeviation: (projectId: string, devId: string) => Promise<void>;
+  addComment: (projectId: string, text: string, author: string) => Promise<void>;
+  deleteComment: (projectId: string, commentId: string) => Promise<void>;
+  syncProject: (projectId: string, shareCode?: string) => Promise<string>;
+  joinProject: (shareCode: string) => Promise<Project>;
 }
 
 const ProjectsContext = createContext<ProjectsContextValue | null>(null);
@@ -49,7 +56,12 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY).then((raw) => {
       if (raw) {
         try {
-          setProjects(JSON.parse(raw));
+          const parsed: Project[] = JSON.parse(raw);
+          const migrated = parsed.map((p) => ({
+            ...p,
+            kommentarer: p.kommentarer ?? [],
+          }));
+          setProjects(migrated);
         } catch {
           setProjects([]);
         }
@@ -115,11 +127,15 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
     async (projectId: string) => {
       const project = projects.find((p) => p.id === projectId);
       if (!project) return;
-      const { getVS3Template, getVENTTemplate } = await import(
+      const { getVS3Template, getVENTTemplate, getELTemplate } = await import(
         "@/constants/templates"
       );
       const fresh =
-        project.blankettyp === "VS3" ? getVS3Template() : getVENTTemplate();
+        project.blankettyp === "VS3"
+          ? getVS3Template()
+          : project.blankettyp === "EL"
+          ? getELTemplate()
+          : getVENTTemplate();
       await updateProject(projectId, { kontrollpunkter: fresh, avvikelser: [] });
     },
     [projects, updateProject]
@@ -169,6 +185,83 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
     [projects, save]
   );
 
+  const addComment = useCallback(
+    async (projectId: string, text: string, author: string) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) return;
+      const comment = makeComment(text, author);
+      const existing = project.kommentarer ?? [];
+      await updateProject(projectId, { kommentarer: [...existing, comment] });
+    },
+    [projects, updateProject]
+  );
+
+  const deleteComment = useCallback(
+    async (projectId: string, commentId: string) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) return;
+      const existing = project.kommentarer ?? [];
+      await updateProject(projectId, {
+        kommentarer: existing.filter((c) => c.id !== commentId),
+      });
+    },
+    [projects, updateProject]
+  );
+
+  const syncProject = useCallback(
+    async (projectId: string, existingCode?: string): Promise<string> => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project) throw new Error("Projekt hittades inte");
+
+      const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const shareCode =
+        existingCode ??
+        project.shareCode ??
+        Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+
+      const res = await fetch(`${API_BASE}/sync/push`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ shareCode, data: { ...project, shareCode } }),
+      });
+      if (!res.ok) throw new Error("Synkronisering misslyckades");
+
+      const now = new Date().toISOString();
+      await updateProject(projectId, { shareCode, lastSynced: now });
+      return shareCode;
+    },
+    [projects, updateProject]
+  );
+
+  const joinProject = useCallback(
+    async (shareCode: string): Promise<Project> => {
+      const code = shareCode.toUpperCase().trim();
+      const res = await fetch(`${API_BASE}/sync/${code}`);
+      if (!res.ok) throw new Error("Ingen data hittades för denna kod");
+      const { data } = await res.json() as { data: Project };
+
+      const existing = projects.find((p) => p.shareCode === code);
+      if (existing) {
+        await updateProject(existing.id, {
+          ...data,
+          id: existing.id,
+          lastSynced: new Date().toISOString(),
+        });
+        return { ...data, id: existing.id };
+      }
+
+      const newProject: Project = {
+        ...createNewProject(),
+        ...data,
+        kommentarer: data.kommentarer ?? [],
+        lastSynced: new Date().toISOString(),
+      };
+      await save([newProject, ...projects]);
+      return newProject;
+    },
+    [projects, updateProject, save]
+  );
+
   return (
     <ProjectsContext.Provider
       value={{
@@ -183,6 +276,10 @@ export function ProjectsProvider({ children }: { children: React.ReactNode }) {
         addDeviation,
         updateDeviation,
         deleteDeviation,
+        addComment,
+        deleteComment,
+        syncProject,
+        joinProject,
       }}
     >
       {children}

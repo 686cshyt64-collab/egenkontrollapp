@@ -1,3 +1,10 @@
+export interface Comment {
+  id: string;
+  text: string;
+  author: string;
+  createdAt: string;
+}
+
 export interface ControlPoint {
   id: string;
   kod: string;
@@ -23,7 +30,7 @@ export interface Project {
   updatedAt: string;
   foretagsnamn: string;
   adress: string;
-  blankettyp: "VS3" | "VENT";
+  blankettyp: "VS3" | "VENT" | "EL";
   fastighet: string;
   kund: string;
   entreprenor: string;
@@ -32,7 +39,10 @@ export interface Project {
   not_text: string;
   kontrollpunkter: ControlPoint[];
   avvikelser: Deviation[];
+  kommentarer: Comment[];
   signatur?: string;
+  shareCode?: string;
+  lastSynced?: string;
 }
 
 function makeId(): string {
@@ -78,6 +88,24 @@ export function getVENTTemplate(): ControlPoint[] {
   ];
 }
 
+export function getELTemplate(): ControlPoint[] {
+  return [
+    makeCP("EL.1",  "Ledningsförläggning",        "Kablar förlagda i korrekt kanalisation/rör. Inga mekaniska skador på isolering. Korrekt böjningsradier. Förläggning enligt SS 436 40 00."),
+    makeCP("EL.2",  "Kabeldimensionering",         "Kablar dimensionerade för aktuell last. Spänningsfall inom tillåtna gränsvärden (max 3%). Rätt märkström på säkring."),
+    makeCP("EL.3",  "Skyddsjordning",              "Alla utsatta ledande delar skyddsjordade. Kontinuitetsmätning utförd. Uppmätt resistans < 0,1 Ω."),
+    makeCP("EL.4",  "Jordfelsbrytare (RCD)",       "RCD med utlösningsström ≤ 30 mA installerad i alla relevanta grupper. Funktionstest med testknapp utfört. Utlösningstid godkänd."),
+    makeCP("EL.5",  "Elcentral och automatsäkringar","Central tydligt märkt med gruppförteckning. Automatsäkringar rätt dimensionerade. Lediga uttag i central skyddade med blindlock."),
+    makeCP("EL.6",  "Uttag och strömbrytare",      "Korrekt placering och montagehöjd. Barnsäkra uttag (sockeldeklar) i barnrum och lekutrymmen. Funktionstest utfört på samtliga."),
+    makeCP("EL.7",  "Märkning av ledare",          "Fasledare = brun/svart/grå. Nolledare = blå. Skyddsjordledare = grön-gul. Märkning utförd i alla kopplingsboxar och central."),
+    makeCP("EL.8",  "Kopplingsboxar och skarvar",  "Alla skarvar utförda i godkänd kopplingsbox med lock. Inga öppna skarvar i väggar eller tak. Boxar åtkomliga för besiktning."),
+    makeCP("EL.9",  "Isolationsmätning",           "Isolationsmotstånd uppmätt ≥ 1 MΩ vid 500 V DC. Mätprotokoll upprättat och bifogas dokumentation."),
+    makeCP("EL.10", "Överspänningsskydd (SPD)",    "Överspänningsskydd installerat och anpassat till nätsystem (TN-C-S/TN-S). Klass I+II eller klass II. Indikator grön."),
+    makeCP("EL.11", "Belysning och armaturer",     "Armaturer monterade och skyddsjordade. Rätt IP-klass i våtutrymmen: badrum IP44 zon 1/2. Korrekt kabelgenomföring."),
+    makeCP("EL.12", "Funktionstest och driftprovning", "Samtliga grupper/kretsar testade. Inga jordfel eller kortslutningar registrerade. Ljud- och ljuskontroll utförd."),
+    makeCP("EL.13", "Dokumentation och relationshandlingar", "Elschema/relationsritning upprättad och stämmer med utförandet. Mätprotokoll bifogat. Gruppförteckning överlämnad till kund/beställare."),
+  ];
+}
+
 export function createNewProject(overrides?: Partial<Project>): Project {
   const id = makeId();
   const today = new Date().toISOString().split("T")[0];
@@ -96,6 +124,7 @@ export function createNewProject(overrides?: Partial<Project>): Project {
     not_text: "Ej tillämpliga punkter markeras E/T i rutan sign.",
     kontrollpunkter: getVS3Template(),
     avvikelser: [],
+    kommentarer: [],
     ...overrides,
   };
 }
@@ -109,5 +138,14 @@ export function makeDeviation(overrides?: Partial<Deviation>): Deviation {
     avv_sign: "",
     isAuto: false,
     ...overrides,
+  };
+}
+
+export function makeComment(text: string, author: string): Comment {
+  return {
+    id: Date.now().toString() + Math.random().toString(36).substr(2, 5),
+    text,
+    author,
+    createdAt: new Date().toISOString(),
   };
 }

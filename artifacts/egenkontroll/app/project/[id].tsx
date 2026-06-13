@@ -20,11 +20,11 @@ import {
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ControlPoint, Deviation, getVENTTemplate, getVS3Template } from "@/constants/templates";
+import { Comment, ControlPoint, Deviation, getELTemplate, getVENTTemplate, getVS3Template } from "@/constants/templates";
 import { useProjects } from "@/context/ProjectsContext";
 import { useColors } from "@/hooks/useColors";
 
-type Segment = "checklist" | "deviations" | "info";
+type Segment = "checklist" | "deviations" | "comments" | "info";
 
 // ── Checklist Item ────────────────────────────────────────────────────────────
 
@@ -285,12 +285,172 @@ function FieldRow({
   );
 }
 
+// ── Comments Panel ────────────────────────────────────────────────────────────
+
+function CommentsPanel({
+  projectId,
+  comments,
+  defaultAuthor,
+  onAdd,
+  onDelete,
+  bottomPad,
+}: {
+  projectId: string;
+  comments: Comment[];
+  defaultAuthor: string;
+  onAdd: (text: string, author: string) => void;
+  onDelete: (id: string) => void;
+  bottomPad: number;
+}) {
+  const colors = useColors();
+  const [text, setText] = useState("");
+  const [author, setAuthor] = useState(defaultAuthor || "");
+
+  const handleAdd = () => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    onAdd(trimmed, author.trim());
+    setText("");
+  };
+
+  const formatDate = (iso: string) => {
+    const d = new Date(iso);
+    return d.toLocaleDateString("sv-SE", { day: "numeric", month: "short" }) +
+      " " + d.toLocaleTimeString("sv-SE", { hour: "2-digit", minute: "2-digit" });
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      keyboardVerticalOffset={100}
+    >
+      <FlatList
+        data={[...comments].reverse()}
+        keyExtractor={(c) => c.id}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingBottom: 16, flexGrow: 1 },
+        ]}
+        ListEmptyComponent={
+          <View style={styles.devEmpty}>
+            <Feather name="message-square" size={40} color={colors.border} />
+            <Text style={[styles.devEmptyText, { color: colors.mutedForeground }]}>
+              Inga kommentarer ännu
+            </Text>
+            <Text style={[{ color: colors.mutedForeground, fontSize: 13, textAlign: "center" }]}>
+              Skriv en kommentar nedan
+            </Text>
+          </View>
+        }
+        renderItem={({ item }) => (
+          <Animated.View
+            entering={FadeInDown.springify()}
+            style={[
+              styles.commentCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.commentHeader}>
+              <View style={styles.commentAuthorRow}>
+                <View style={[styles.commentAvatar, { backgroundColor: colors.primary + "20" }]}>
+                  <Text style={[styles.commentAvatarText, { color: colors.primary }]}>
+                    {(item.author || "?").charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                <View>
+                  <Text style={[styles.commentAuthor, { color: colors.foreground }]}>
+                    {item.author || "Okänd"}
+                  </Text>
+                  <Text style={[styles.commentDate, { color: colors.mutedForeground }]}>
+                    {formatDate(item.createdAt)}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                  onDelete(item.id);
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Feather name="trash-2" size={15} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.commentText, { color: colors.foreground }]}>
+              {item.text}
+            </Text>
+          </Animated.View>
+        )}
+      />
+
+      <View
+        style={[
+          styles.commentInput,
+          {
+            backgroundColor: colors.card,
+            borderTopColor: colors.border,
+            paddingBottom: bottomPad + 8,
+          },
+        ]}
+      >
+        <TextInput
+          value={author}
+          onChangeText={setAuthor}
+          placeholder="Ditt namn"
+          placeholderTextColor={colors.mutedForeground}
+          style={[
+            styles.commentNameInput,
+            { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted },
+          ]}
+          returnKeyType="next"
+        />
+        <View style={styles.commentRow}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder="Skriv en kommentar..."
+            placeholderTextColor={colors.mutedForeground}
+            multiline
+            style={[
+              styles.commentTextInput,
+              { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted },
+            ]}
+            returnKeyType="send"
+            onSubmitEditing={handleAdd}
+          />
+          <TouchableOpacity
+            onPress={handleAdd}
+            disabled={!text.trim()}
+            style={[
+              styles.commentSendBtn,
+              { backgroundColor: text.trim() ? colors.primary : colors.muted },
+            ]}
+          >
+            <Feather name="send" size={18} color={text.trim() ? "#fff" : colors.mutedForeground} />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
 // ── Info Panel ────────────────────────────────────────────────────────────────
 
-function InfoPanel({ projectId }: { projectId: string }) {
+function InfoPanel({
+  projectId,
+  onSync,
+  onJoin,
+}: {
+  projectId: string;
+  onSync: (id: string) => Promise<string>;
+  onJoin: (code: string) => Promise<unknown>;
+}) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { getProject, updateProject } = useProjects();
+  const [syncing, setSyncing] = useState(false);
   const project = getProject(projectId);
   if (!project) return null;
 
@@ -520,7 +680,152 @@ function InfoPanel({ projectId }: { projectId: string }) {
           )}
         </View>
       </Section>
+
+      <Section title="Dela & Synkronisera">
+        <View style={[styles.infoField, { gap: 10 }]}>
+          {project.shareCode ? (
+            <View style={styles.syncCodeBox}>
+              <View>
+                <Text style={[styles.syncCodeLabel, { color: colors.mutedForeground }]}>
+                  Delningskod
+                </Text>
+                <Text style={[styles.syncCodeText, { color: colors.primary }]}>
+                  {project.shareCode}
+                </Text>
+                {project.lastSynced && (
+                  <Text style={[styles.syncLastText, { color: colors.mutedForeground }]}>
+                    Senast synkad: {new Date(project.lastSynced).toLocaleString("sv-SE", {
+                      day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+                    })}
+                  </Text>
+                )}
+              </View>
+              <TouchableOpacity
+                disabled={syncing}
+                onPress={async () => {
+                  setSyncing(true);
+                  try {
+                    await onSync(projectId);
+                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    Alert.alert("Synkat!", `Projektet är nu tillgängligt med kod ${project.shareCode}`);
+                  } catch {
+                    Alert.alert("Fel", "Synkronisering misslyckades. Kontrollera internetanslutningen.");
+                  } finally {
+                    setSyncing(false);
+                  }
+                }}
+                style={[styles.sigBtn, { backgroundColor: colors.primary + "18" }]}
+              >
+                {syncing
+                  ? <ActivityIndicator size="small" color={colors.primary} />
+                  : <Feather name="upload-cloud" size={16} color={colors.primary} />}
+                <Text style={[styles.sigBtnText, { color: colors.primary }]}>Synka nu</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <TouchableOpacity
+              disabled={syncing}
+              onPress={async () => {
+                setSyncing(true);
+                try {
+                  const code = await onSync(projectId);
+                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                  Alert.alert("Delad!", `Ge denna kod till dina samarbetare:\n\n${code}\n\nDe kan hämta projektet i sin app under "Hämta projekt med kod".`);
+                } catch {
+                  Alert.alert("Fel", "Kunde inte dela projektet. Kontrollera internetanslutningen.");
+                } finally {
+                  setSyncing(false);
+                }
+              }}
+              style={[
+                styles.sigUpload,
+                { borderColor: colors.border },
+              ]}
+              activeOpacity={0.7}
+            >
+              {syncing
+                ? <ActivityIndicator color={colors.primary} />
+                : <Feather name="upload-cloud" size={22} color={colors.mutedForeground} />}
+              <Text style={[styles.sigUploadTitle, { color: colors.mutedForeground }]}>
+                Dela projekt
+              </Text>
+              <Text style={[styles.sigUploadSub, { color: colors.mutedForeground }]}>
+                Genererar en kod som samarbetare kan använda
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          <View style={[styles.syncDivider, { borderColor: colors.border }]}>
+            <Text style={[styles.syncDividerText, { color: colors.mutedForeground }]}>
+              eller
+            </Text>
+          </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.syncCodeLabel, { color: colors.mutedForeground }]}>
+              Hämta projekt med kod
+            </Text>
+            <JoinByCodeInput onJoin={onJoin} />
+          </View>
+        </View>
+      </Section>
     </ScrollView>
+  );
+}
+
+function JoinByCodeInput({ onJoin }: { onJoin: (code: string) => Promise<unknown> }) {
+  const colors = useColors();
+  const [code, setCode] = useState("");
+  const [joining, setJoining] = useState(false);
+
+  const handleJoin = async () => {
+    const trimmed = code.trim().toUpperCase();
+    if (!trimmed) return;
+    setJoining(true);
+    try {
+      await onJoin(trimmed);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert("Hämtat!", "Projektet har lagts till i din lista.");
+      setCode("");
+    } catch {
+      Alert.alert("Hittades inte", "Ingen data hittades för denna kod. Kontrollera att koden är korrekt.");
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  return (
+    <View style={{ flexDirection: "row", gap: 8 }}>
+      <TextInput
+        value={code}
+        onChangeText={(v) => setCode(v.toUpperCase())}
+        placeholder="XXXXXX"
+        placeholderTextColor={colors.mutedForeground}
+        autoCapitalize="characters"
+        maxLength={8}
+        style={[
+          styles.syncCodeInput,
+          { color: colors.foreground, borderColor: colors.border, backgroundColor: colors.muted },
+        ]}
+        returnKeyType="go"
+        onSubmitEditing={handleJoin}
+      />
+      <TouchableOpacity
+        onPress={handleJoin}
+        disabled={!code.trim() || joining}
+        style={[
+          styles.sigBtn,
+          { backgroundColor: code.trim() ? colors.primary : colors.muted },
+        ]}
+      >
+        {joining
+          ? <ActivityIndicator size="small" color="#fff" />
+          : <Feather name="download-cloud" size={16} color={code.trim() ? "#fff" : colors.mutedForeground} />}
+        <Text style={[styles.sigBtnText, { color: code.trim() ? "#fff" : colors.mutedForeground }]}>
+          Hämta
+        </Text>
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -533,11 +838,16 @@ export default function ProjectScreen() {
   const navigation = useNavigation();
   const {
     getProject,
+    updateProject,
     updateControlPoint,
     resetChecklist,
     addDeviation,
     updateDeviation,
     deleteDeviation,
+    addComment,
+    deleteComment,
+    syncProject,
+    joinProject,
   } = useProjects();
 
   const [segment, setSegment] = useState<Segment>("checklist");
@@ -628,49 +938,55 @@ export default function ProjectScreen() {
     );
   };
 
-  const handleExport = async () => {
-    if (Platform.OS === "web") {
-      Alert.alert(
-        "PDF Export",
-        "PDF-export är tillgänglig på iOS via Expo Go eller en publicerad app.",
-        [{ text: "OK" }]
-      );
-      return;
-    }
-    setExporting(true);
-    try {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  const buildAndSharePDF = async (emailTo?: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-      const isVS3 = project.blankettyp === "VS3";
-      const title = isVS3 ? "Egenkontroll VS3 – VVS Montage" : "Checklista – Montage Ventilation";
+    const isVS3 = project.blankettyp === "VS3";
+    const isEL = project.blankettyp === "EL";
+    const title = isVS3
+      ? "Egenkontroll VS3 – VVS Montage"
+      : isEL
+      ? "Egenkontroll – Elinstallation (SS 436 40 00)"
+      : "Checklista – Montage Ventilation";
 
-      const cpRows = project.kontrollpunkter
-        .map((cp) => {
-          const rowBg = cp.ej_godkand ? "#fff0f0" : cp.godkand ? "#f0fff0" : "#fff";
-          return `<tr style="background:${rowBg}">
-            <td style="font-weight:bold;color:#E05A00">${cp.kod}</td>
-            <td>${cp.kontrollpunkt}</td>
-            ${isVS3 ? `<td style="font-size:11px;color:#555">${cp.krav}</td>` : ""}
-            <td style="text-align:center">${cp.rad_datum}</td>
-            <td style="text-align:center;color:#2a7a2a;font-weight:bold">${cp.godkand ? "✓" : ""}</td>
-            <td style="text-align:center;color:#c0392b;font-weight:bold">${cp.ej_godkand ? "✓" : ""}</td>
-            <td style="text-align:center;color:#888">${cp.godkand || cp.ej_godkand ? "Sign." : ""}</td>
-          </tr>`;
-        })
-        .join("");
+    const showKrav = isVS3 || isEL;
+    const cpRows = project.kontrollpunkter
+      .map((cp) => {
+        const rowBg = cp.ej_godkand ? "#fff0f0" : cp.godkand ? "#f0fff0" : "#fff";
+        return `<tr style="background:${rowBg}">
+          <td style="font-weight:bold;color:#E05A00">${cp.kod}</td>
+          <td>${cp.kontrollpunkt}</td>
+          ${showKrav ? `<td style="font-size:10px;color:#555">${cp.krav}</td>` : ""}
+          <td style="text-align:center">${cp.rad_datum}</td>
+          <td style="text-align:center;color:#2a7a2a;font-weight:bold">${cp.godkand ? "✓" : ""}</td>
+          <td style="text-align:center;color:#c0392b;font-weight:bold">${cp.ej_godkand ? "✓" : ""}</td>
+          <td style="text-align:center;color:#888">${cp.godkand || cp.ej_godkand ? "Sign." : ""}</td>
+        </tr>`;
+      })
+      .join("");
 
-      const devRows = allDeviations
-        .map(
-          (d) => `<tr>
-          <td style="color:#c0392b;font-weight:bold">${d.avv_kod}</td>
-          <td>${d.atgard || '<em style="color:#aaa">Fyll i åtgärd...</em>'}</td>
-          <td style="text-align:center">${d.atgardat_datum}</td>
-          <td style="text-align:center">${d.avv_sign}</td>
-        </tr>`
-        )
-        .join("");
+    const devRows = allDeviations
+      .map(
+        (d) => `<tr>
+        <td style="color:#c0392b;font-weight:bold">${d.avv_kod}</td>
+        <td>${d.atgard || '<em style="color:#aaa">Fyll i åtgärd...</em>'}</td>
+        <td style="text-align:center">${d.atgardat_datum}</td>
+        <td style="text-align:center">${d.avv_sign}</td>
+      </tr>`
+      )
+      .join("");
 
-      const html = `<!DOCTYPE html>
+    const kommentarRows = (project.kommentarer ?? [])
+      .map(
+        (c) => `<tr>
+        <td style="font-size:10px;color:#888">${new Date(c.createdAt).toLocaleString("sv-SE")}</td>
+        <td style="font-size:10px;color:#888">${c.author || "—"}</td>
+        <td>${c.text}</td>
+      </tr>`
+      )
+      .join("");
+
+    const html = `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
@@ -687,6 +1003,7 @@ export default function ProjectScreen() {
   th { background: #E05A00; color: #fff; padding: 6px 8px; text-align: left; }
   td { padding: 5px 8px; border: 0.5px solid #ddd; vertical-align: top; }
   .dev-table th { background: #555; }
+  .kom-table th { background: #4a6fa5; }
   .note { font-style: italic; font-size: 10px; color: #777; margin: 6px 0 16px; }
   .footer { margin-top: 24px; border-top: 2px solid #E05A00; padding-top: 12px; display: flex; justify-content: space-between; font-size: 11px; color: #555; }
 </style>
@@ -704,13 +1021,13 @@ export default function ProjectScreen() {
   <div class="info-item"><label>Ansvarig / Montör</label><span>${project.ansvarig || "—"}</span></div>
 </div>
 
-<h2>${isVS3 ? "Egenkontroll VS3 – VVS Montage" : "Montage ventilationssystem"}</h2>
+<h2>${title}</h2>
 <table>
   <thead>
     <tr>
       <th>Kod</th>
       <th>Kontrollen avser</th>
-      ${isVS3 ? "<th>Krav / tolerans</th>" : ""}
+      ${showKrav ? "<th>Krav / tolerans</th>" : ""}
       <th>Datum</th>
       <th>Godkänd</th>
       <th>Ej godkänd</th>
@@ -735,6 +1052,16 @@ export default function ProjectScreen() {
   <tbody>${devRows || '<tr><td colspan="4" style="color:#aaa;text-align:center">Inga avvikelser</td></tr>'}</tbody>
 </table>
 
+${(project.kommentarer ?? []).length > 0 ? `
+<h2>Kommentarer</h2>
+<table class="kom-table">
+  <thead>
+    <tr><th>Tidpunkt</th><th>Av</th><th>Kommentar</th></tr>
+  </thead>
+  <tbody>${kommentarRows}</tbody>
+</table>
+` : ""}
+
 <div class="footer">
   <div>
     <div style="font-size:10px;color:#888;margin-bottom:6px">Underskrift / Ansvarig montör</div>
@@ -753,31 +1080,92 @@ export default function ProjectScreen() {
 </body>
 </html>`;
 
-      const Print = await import("expo-print");
+    const Print = await import("expo-print");
+    const { uri } = await Print.printToFileAsync({ html });
+
+    if (emailTo) {
+      const MailComposer = await import("expo-mail-composer");
+      const available = await MailComposer.isAvailableAsync();
+      if (!available) {
+        Alert.alert("E-post ej tillgänglig", "Ingen e-postklient hittades på enheten.");
+        return;
+      }
+      await MailComposer.composeAsync({
+        recipients: [emailTo],
+        subject: `Egenkontroll – ${project.fastighet || project.blankettyp}`,
+        body: `Bifogad egenkontroll-PDF för ${project.fastighet || "projektet"}.\n\nMvh ${project.ansvarig || project.foretagsnamn}`,
+        attachments: [uri],
+      });
+    } else {
       const Sharing = await import("expo-sharing");
-
-      const { uri } = await Print.printToFileAsync({ html });
-
       const canShare = await Sharing.isAvailableAsync();
       if (canShare) {
         await Sharing.shareAsync(uri, {
           mimeType: "application/pdf",
-          dialogTitle: "Spara PDF",
+          dialogTitle: "Spara / Dela PDF",
           UTI: "com.adobe.pdf",
         });
       } else {
         Alert.alert("PDF skapad", `Sparad till: ${uri}`);
       }
+    }
+  };
+
+  const handleExport = async () => {
+    if (Platform.OS === "web") {
+      Alert.alert("PDF Export", "PDF-export är tillgänglig på iOS via Expo Go.", [{ text: "OK" }]);
+      return;
+    }
+    setExporting(true);
+    try {
+      Alert.alert(
+        "Exportera PDF",
+        "Välj hur du vill dela PDF:en",
+        [
+          {
+            text: "Dela PDF",
+            onPress: () => buildAndSharePDF().finally(() => setExporting(false)),
+          },
+          {
+            text: "Skicka via e-post",
+            onPress: () => {
+              Alert.prompt(
+                "E-postadress",
+                "Ange mottagarens e-postadress",
+                [
+                  { text: "Avbryt", style: "cancel", onPress: () => setExporting(false) },
+                  {
+                    text: "Skicka",
+                    onPress: (email: string | undefined) => {
+                      if (email?.trim()) {
+                        buildAndSharePDF(email.trim()).finally(() => setExporting(false));
+                      } else {
+                        setExporting(false);
+                      }
+                    },
+                  },
+                ],
+                "plain-text",
+                "",
+                "email-address"
+              );
+            },
+          },
+          { text: "Avbryt", style: "cancel", onPress: () => setExporting(false) },
+        ]
+      );
     } catch (e) {
       Alert.alert("Fel", "Kunde inte skapa PDF. Försök igen.");
-    } finally {
       setExporting(false);
     }
   };
 
-  const segments: { key: Segment; label: string }[] = [
+  const kommentarerCount = (project.kommentarer ?? []).length;
+
+  const segments: { key: Segment; label: string; badge?: number }[] = [
     { key: "checklist", label: "Kontroll" },
-    { key: "deviations", label: "Avvikelser" },
+    { key: "deviations", label: "Avvik." },
+    { key: "comments", label: "Komment.", badge: kommentarerCount },
     { key: "info", label: "Info" },
   ];
 
@@ -847,6 +1235,8 @@ export default function ProjectScreen() {
               {seg.label}
               {seg.key === "deviations" && allDeviations.length > 0
                 ? ` (${allDeviations.length})`
+                : seg.key === "comments" && (seg.badge ?? 0) > 0
+                ? ` (${seg.badge})`
                 : ""}
             </Text>
           </TouchableOpacity>
@@ -948,8 +1338,26 @@ export default function ProjectScreen() {
         </TouchableOpacity>
       )}
 
+      {/* Comments */}
+      {segment === "comments" && (
+        <CommentsPanel
+          projectId={id}
+          comments={project.kommentarer ?? []}
+          defaultAuthor={project.ansvarig}
+          onAdd={(text, author) => addComment(id, text, author)}
+          onDelete={(cid) => deleteComment(id, cid)}
+          bottomPad={bottomPad}
+        />
+      )}
+
       {/* Info */}
-      {segment === "info" && <InfoPanel projectId={id} />}
+      {segment === "info" && (
+        <InfoPanel
+          projectId={id}
+          onSync={syncProject}
+          onJoin={joinProject}
+        />
+      )}
     </View>
   );
 }
@@ -1141,6 +1549,126 @@ const styles = StyleSheet.create({
   sigBtnText: {
     fontSize: 13,
     fontFamily: "Inter_500Medium",
+  },
+  commentCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    gap: 8,
+  },
+  commentHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+  },
+  commentAuthorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  commentAvatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  commentAvatarText: {
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+  commentAuthor: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  commentDate: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    marginTop: 1,
+  },
+  commentText: {
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    lineHeight: 20,
+  },
+  commentInput: {
+    borderTopWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  commentNameInput: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  commentRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-end",
+  },
+  commentTextInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+    maxHeight: 100,
+  },
+  commentSendBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  syncCodeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  syncCodeLabel: {
+    fontSize: 10,
+    fontFamily: "Inter_500Medium",
+    letterSpacing: 0.3,
+    marginBottom: 2,
+  },
+  syncCodeText: {
+    fontSize: 24,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 4,
+  },
+  syncLastText: {
+    fontSize: 11,
+    fontFamily: "Inter_400Regular",
+    marginTop: 2,
+  },
+  syncDivider: {
+    borderTopWidth: 1,
+    alignItems: "center",
+    paddingTop: 10,
+  },
+  syncDividerText: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    marginTop: -18,
+    backgroundColor: "transparent",
+    paddingHorizontal: 8,
+  },
+  syncCodeInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 18,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: 3,
   },
   infoScroll: { padding: 16, gap: 4 },
   infoSection: { gap: 6, marginBottom: 16 },
